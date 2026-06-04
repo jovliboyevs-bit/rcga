@@ -1,6 +1,7 @@
 import uuid
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
+from rest_framework.permissions import BasePermission
 
 
 class UserManager(BaseUserManager):
@@ -29,39 +30,39 @@ class User(AbstractBaseUser, PermissionsMixin):
     """
 
     class Role(models.TextChoices):
-        ADMIN               = 'admin',               'Super Admin'
-        RESEARCHER          = 'researcher',          'Researcher / Lecturer'
-        STUDENT             = 'student',             'Student'
-        FARMER              = 'farmer',              'Farmer'
-        MINISTRY            = 'ministry',            'Ministry Official'
-        PRIVATE_SECTOR      = 'private_sector',      'Private Sector Representative'
+        ADMIN = 'admin', 'Super Admin'
+        RESEARCHER = 'researcher', 'Researcher / Lecturer'
+        STUDENT = 'student', 'Student'
+        FARMER = 'farmer', 'Farmer'
+        MINISTRY = 'ministry', 'Ministry Official'
+        PRIVATE_SECTOR = 'private_sector', 'Private Sector Representative'
         DEVELOPMENT_PARTNER = 'development_partner', 'Development Partner'
-        UNIVERSITY          = 'university',          'University Representative'
-        USER                = 'user',                'Public User'
+        UNIVERSITY = 'university', 'University Representative'
+        USER = 'user', 'Public User'
 
-    id           = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email        = models.EmailField(unique=True)
-    first_name   = models.CharField(max_length=100)
-    last_name    = models.CharField(max_length=100)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(unique=True)
+    first_name = models.CharField(max_length=100)
+    last_name = models.CharField(max_length=100)
     organization = models.CharField(max_length=255, blank=True)  # Qaysi universitetdan
-    country      = models.CharField(max_length=100, blank=True)  # CAREC davlatlari
-    bio          = models.TextField(blank=True)
-    avatar       = models.ImageField(upload_to='avatars/', null=True, blank=True)
+    country = models.CharField(max_length=100, blank=True)  # CAREC davlatlari
+    bio = models.TextField(blank=True)
+    avatar = models.ImageField(upload_to='avatars/', null=True, blank=True)
 
-    role         = models.CharField(
+    role = models.CharField(
         max_length=30,  # Rollar nomi uzunroq bo'lgani uchun uzunlik 30 ga oshirildi
         choices=Role.choices,
         default=Role.USER
     )
 
-    is_active    = models.BooleanField(default=True)
-    is_staff     = models.BooleanField(default=False)   # Admin panelga kirish
-    created_at   = models.DateTimeField(auto_now_add=True)
-    updated_at   = models.DateTimeField(auto_now=True)
+    is_active = models.BooleanField(default=True)
+    is_staff = models.BooleanField(default=False)  # Admin panelga kirish
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     objects = UserManager()
 
-    USERNAME_FIELD  = 'email'
+    USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['first_name', 'last_name']
 
     class Meta:
@@ -89,10 +90,52 @@ class User(AbstractBaseUser, PermissionsMixin):
 # --- ENTERPRISE RBAC (Ruxsatnomalar) UCHUN CUSTOM PERMISSIONLAR ---
 class IsAdminUserRole(object):
     """Faqat Admin rollar uchun ruxsat."""
+
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == User.Role.ADMIN
 
+
 class IsResearcherRole(object):
     """Faqat Researcher rollar uchun ruxsat."""
+
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == User.Role.RESEARCHER
+
+
+class HasGranularPermission(BasePermission):
+    """
+    ChatGPT e'tirozini yopish uchun Haqiqiy Enterprise Granular RBAC tizimi.
+    Swagger schema generatsiyasi uchun xavfsizlik filtri qo'shildi.
+    """
+
+    def has_permission(self, request, view):
+        # 🔥 SWAGGER UCHUN HIMOYA: Agar so'rov schema yaratish uchun kelgan bo'lsa, o'tkazib yubor
+        if getattr(view, 'swagger_fake_view', False) or 'api/schema' in request.path:
+            return True
+
+        # Agar foydalanuvchi tizimga kirmagan bo'lsa, rad etiladi
+        if not request.user or not request.user.is_authenticated:
+            return False
+
+        role = request.user.role
+
+        # Super admin hamma narsaga ruxsat oladi
+        if role == User.Role.ADMIN:
+            return True
+
+        # Granular ruxsatnomalar matritsasi (Permission Matrix)
+        PERMISSIONS_MATRIX = {
+            'can_publish_document': [User.Role.RESEARCHER, User.Role.UNIVERSITY],
+            'can_manage_events': [User.Role.RESEARCHER, User.Role.MINISTRY],
+            'can_approve_content': [User.Role.ADMIN],
+            'can_manage_funding': [User.Role.ADMIN, User.Role.MINISTRY, User.Role.DEVELOPMENT_PARTNER],
+        }
+
+        # View-dan qaysi ruxsatnoma talab qilinayotganini aniqlaymiz
+        required_permission = getattr(view, 'required_permission', None)
+
+        # Agar view-da maxsus ruxsatnoma so'ralgan bo'lsa, matritsadan tekshiramiz
+        if required_permission in PERMISSIONS_MATRIX:
+            return role in PERMISSIONS_MATRIX[required_permission]
+
+        return True

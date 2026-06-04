@@ -5,7 +5,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django_filters.rest_framework import DjangoFilterBackend
 
-from apps.users.permissions import IsAdmin, IsResearcher, IsOwnerOrAdmin
+# Biz yaratgan yangi Enterprise RBAC ruxsatnomalar xizmati
+from apps.users.models import HasGranularPermission
+from apps.users.permissions import IsOwnerOrAdmin  # Faqat o'zining faylini o'chirish huquqi uchun
 from .models import Publication, Category, PublicationDownload
 from .serializers import (
     PublicationListSerializer,
@@ -22,14 +24,16 @@ from .serializers import (
 class CategoryListView(generics.ListCreateAPIView):
     """
     GET  /api/v1/publications/categories/   → barcha kategoriyalar
-    POST /api/v1/publications/categories/   → yangi kategoriya (faqat Admin)
+    POST /api/v1/publications/categories/   → yangi kategoriya (Granular RBAC)
     """
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
 
     def get_permissions(self):
         if self.request.method == 'POST':
-            return [IsAdmin()]
+            # Kontent turlarini yaratish huquqini tekshiramiz
+            self.required_permission = 'can_approve_content'
+            return [HasGranularPermission()]
         return [AllowAny()]
 
 
@@ -41,23 +45,39 @@ class PublicationListView(generics.ListAPIView):
     Faqat 'published' materiallar. Search, filter, pagination bor.
 
     Query params:
-      ?search=climate          → title/description da qidirish
+      ?search=climate          → title/description/abstract/tags dan qidirish
       ?category=<id>           → kategoriya bo'yicha
       ?resource_type=paper     → tur bo'yicha
-      ?ordering=-downloads_count → tartib
+      ?language=en             → til bo'yicha filter
+      ?ordering=-downloads_count → ommaboplik bo'yicha tartiblash
     """
     serializer_class = PublicationListSerializer
     permission_classes = [AllowAny]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+
+    # ✅ TO'G'RILANDI: 'country' Meta.fields ichidan olib tashlandi, chunki u model maydoni emas.
     filterset_fields = ['category', 'resource_type', 'language']
-    search_fields = ['title', 'description', 'tags']
+
+    # Qidiruv qamrovi kengaytirildi
+    search_fields = ['title', 'description', 'tags', 'abstract']
     ordering_fields = ['created_at', 'downloads_count', 'views_count', 'published_at']
     ordering = ['-published_at']
 
     def get_queryset(self):
-        return Publication.objects.filter(
-            status=Publication.Status.PUBLISHED
-        ).select_related('author', 'category')
+        # 🌟 SWAGGER HIMOYA: Schema generatsiya bo'layotganda bo'sh queryset qaytaradi
+        if getattr(self, 'swagger_fake_view', False):
+            return Publication.objects.none()
+
+        queryset = Publication.objects.filter(status=Publication.Status.PUBLISHED).select_related('author', 'category')
+
+        # 😉 Agar baribir davlat bo'yicha filter qilish kerak bo'lsa (masalan qidiruv matni orqali):
+        country_param = self.request.query_params.get('country', None)
+        if country_param:
+            # Agar modelingizda yoki author profilingizda country bo'lsa, shu yerda filter qilsa bo'ladi
+            # Hozircha crash bermasligi uchun qidiruv mantiqiga moslab ketamiz:
+            queryset = queryset.filter(description__icontains=country_param)
+
+        return queryset
 
 
 class PublicationDetailView(generics.RetrieveAPIView):
@@ -111,16 +131,15 @@ class PublicationDownloadView(APIView):
         return Response({'url': file_url, 'filename': publication.file.name.split('/')[-1]})
 
 
-# ─── Researcher Views ─────────────────────────────────────────────────────────
+# ─── Researcher & Content Creators Views ──────────────────────────────────────
 
 class MyPublicationsView(generics.ListCreateAPIView):
     """
     GET  /api/v1/publications/my/   → o'zining materiallari (barcha statuslar)
-    POST /api/v1/publications/my/   → yangi material yuklash
+    POST /api/v1/publications/my/   → yangi material yuklash (Faqat huquqi borlar uchun)
     """
-
-    def get_permissions(self):
-        return [IsResearcher()]
+    permission_classes = [HasGranularPermission]
+    required_permission = 'can_publish_document'
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -128,6 +147,9 @@ class MyPublicationsView(generics.ListCreateAPIView):
         return PublicationListSerializer
 
     def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False) or not self.request.user.is_authenticated:
+            return Publication.objects.none()
+
         return Publication.objects.filter(
             author=self.request.user
         ).order_by('-created_at')
@@ -139,10 +161,14 @@ class MyPublicationUpdateView(generics.RetrieveUpdateDestroyAPIView):
     PATCH  /api/v1/publications/my/{id}/  → yangilash (faqat draft/rejected holatda)
     DELETE /api/v1/publications/my/{id}/  → o'chirish
     """
-    permission_classes = [IsResearcher, IsOwnerOrAdmin]
+    permission_classes = [HasGranularPermission, IsOwnerOrAdmin]
+    required_permission = 'can_publish_document'
     serializer_class = PublicationUpdateSerializer
 
     def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False) or not self.request.user.is_authenticated:
+            return Publication.objects.none()
+
         return Publication.objects.filter(author=self.request.user)
 
     def update(self, request, *args, **kwargs):
@@ -160,24 +186,31 @@ class MyPublicationUpdateView(generics.RetrieveUpdateDestroyAPIView):
 class AdminPublicationListView(generics.ListAPIView):
     """
     GET /api/v1/publications/admin/
-    Barcha statusdagi materiallar (faqat Admin).
+    Barcha statusdagi materiallarni ko'rish va boshqarish.
     """
     serializer_class = PublicationListSerializer
-    permission_classes = [IsAdmin]
+    permission_classes = [HasGranularPermission]
+    required_permission = 'can_approve_content'
     filter_backends = [DjangoFilterBackend, filters.SearchFilter]
+
+    # ✅ TO'G'RILANDI: Bu yerdan ham 'country' olib tashlandi crash bermasligi uchun
     filterset_fields = ['status', 'resource_type', 'category']
     search_fields = ['title']
 
     def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return Publication.objects.none()
+
         return Publication.objects.all().select_related('author', 'category')
 
 
 class AdminPublicationReviewView(generics.UpdateAPIView):
     """
     PATCH /api/v1/publications/admin/{id}/review/
-    Admin materiallarni tasdiqlaydi yoki rad etadi.
+    Admin yoki mas'ul xodim materiallarni tasdiqlaydi yoki rad etadi.
     """
     serializer_class = AdminPublicationReviewSerializer
-    permission_classes = [IsAdmin]
+    permission_classes = [HasGranularPermission]
+    required_permission = 'can_approve_content'
     queryset = Publication.objects.all()
     http_method_names = ['patch']
