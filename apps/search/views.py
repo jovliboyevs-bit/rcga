@@ -12,10 +12,12 @@ from apps.news.serializers import NewsListSerializer
 from apps.institutions.models import Institution
 from apps.institutions.serializers import InstitutionListSerializer
 
+SUPPORTED_LANGS = ('en', 'ru', 'uz')
+
 
 class GlobalSearchView(APIView):
     """
-    GET /api/v1/search/?q=climate&type=all
+    GET /api/v1/search/?q=climate&type=all&lang=en
     Barcha modellar bo'yicha qidirish.
 
     Query params:
@@ -30,6 +32,10 @@ class GlobalSearchView(APIView):
         search_type = request.query_params.get('type', 'all')
         lang = request.query_params.get('lang', 'en')
 
+        # Noto'g'ri til kelsa, en ga qaytamiz
+        if lang not in SUPPORTED_LANGS:
+            lang = 'en'
+
         if len(query) < 2:
             return Response({
                 'error': "Qidiruv so'zi kamida 2 ta harf bo'lishi kerak.",
@@ -37,72 +43,77 @@ class GlobalSearchView(APIView):
             })
 
         results = {}
-        total   = 0
+        total = 0
 
         # ── Publications ──────────────────────────────────────
         if search_type in ('all', 'publications'):
             pubs = Publication.objects.filter(
                 status='published'
             ).filter(
-                Q(title__icontains=query) |
-                Q(description__icontains=query)
+                Q(**{f'title__{lang}__icontains': query}) |
+                Q(**{f'description__{lang}__icontains': query})
             ).select_related('author', 'category')[:10]
 
+            count = pubs.count()
             results['publications'] = {
-                'count': pubs.count(),
+                'count': count,
                 'items': PublicationListSerializer(pubs, many=True, context={'request': request}).data
             }
-            total += pubs.count()
+            total += count
 
         # ── Events ────────────────────────────────────────────
         if search_type in ('all', 'events'):
             events = Event.objects.filter(
                 is_published=True
             ).filter(
-                Q(title__icontains=query) |
-                Q(description__icontains=query)
+                Q(**{f'title__{lang}__icontains': query}) |
+                Q(**{f'description__{lang}__icontains': query})
             )[:10]
 
+            count = events.count()
             results['events'] = {
-                'count': events.count(),
+                'count': count,
                 'items': EventListSerializer(events, many=True).data
             }
-            total += events.count()
+            total += count
 
         # ── News ──────────────────────────────────────────────
         if search_type in ('all', 'news'):
             news = News.objects.filter(
                 status='published'
             ).filter(
-                Q(title__icontains=query) |
-                Q(excerpt__icontains=query) |
-                Q(body__icontains=query)
+                Q(**{f'title__{lang}__icontains': query}) |
+                Q(**{f'excerpt__{lang}__icontains': query}) |
+                Q(**{f'body__{lang}__icontains': query})
             ).select_related('author')[:10]
 
+            count = news.count()
             results['news'] = {
-                'count': news.count(),
+                'count': count,
                 'items': NewsListSerializer(news, many=True).data
             }
-            total += news.count()
+            total += count
 
         # ── Institutions ──────────────────────────────────────
         if search_type in ('all', 'institutions'):
             institutions = Institution.objects.filter(
                 is_active=True
             ).filter(
-                Q(name__icontains=query) |
+                Q(**{f'name__{lang}__icontains': query}) |
                 Q(short_name__icontains=query) |
-                Q(city__icontains=query)
+                Q(**{f'city__{lang}__icontains': query})
             ).select_related('country')[:10]
 
+            count = institutions.count()
             results['institutions'] = {
-                'count': institutions.count(),
+                'count': count,
                 'items': InstitutionListSerializer(institutions, many=True).data
             }
-            total += institutions.count()
+            total += count
 
         return Response({
-            'query':        query,
+            'query': query,
+            'lang': lang,
             'total_results': total,
-            'results':      results,
+            'results': results,
         })

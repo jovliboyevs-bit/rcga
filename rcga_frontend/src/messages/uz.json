@@ -1,0 +1,26 @@
+{
+  "Common": {
+    "search": "Qidiruv...",
+    "loading": "Yuklanmoqda...",
+    "error": "Xatolik yuz berdi",
+    "logout": "Chiqish",
+    "login": "Kirish",
+    "register": "Ro'yxatdan o'tish",
+    "dashboard": "Boshqaruv paneli"
+  },
+  "Navigation": {
+    "home": "Bosh sahifa",
+    "publications": "Ilmiy baza",
+    "events": "Tadbirlar",
+    "news": "Yangiliklar",
+    "institutions": "Muassasalar"
+  },
+  "Publications": {
+    "title": "Ilmiy nashrlar va maqolalar",
+    "filter_type": "Resurs turi",
+    "filter_category": "Kategoriya",
+    "no_results": "Maqolalar topilmadi",
+    "views": "Ko'rishlar",
+    "downloads": "Yuklab olishlar"
+  }
+}

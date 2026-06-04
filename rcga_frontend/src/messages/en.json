@@ -1,0 +1,26 @@
+{
+  "Common": {
+    "search": "Search...",
+    "loading": "Loading...",
+    "error": "Something went wrong",
+    "logout": "Logout",
+    "login": "Login",
+    "register": "Register",
+    "dashboard": "Dashboard"
+  },
+  "Navigation": {
+    "home": "Home",
+    "publications": "Publications",
+    "events": "Events",
+    "news": "News",
+    "institutions": "Institutions"
+  },
+  "Publications": {
+    "title": "Scientific Publications & Papers",
+    "filter_type": "Resource Type",
+    "filter_category": "Category",
+    "no_results": "No publications found",
+    "views": "Views",
+    "downloads": "Downloads"
+  }
+}

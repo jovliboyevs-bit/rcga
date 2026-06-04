@@ -1,3 +1,5 @@
+import uuid
+from django.core.cache import cache
 from django.contrib.auth import get_user_model
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -130,3 +132,50 @@ class AdminUserDetailView(generics.RetrieveUpdateAPIView):
         if self.request.method in ('PUT', 'PATCH'):
             return AdminRoleUpdateSerializer
         return AdminUserListSerializer
+class PasswordResetRequestView(APIView):
+    """
+    POST /api/v1/auth/password-reset/
+    {email} → email ga reset link yuboradi
+    """
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = request.data.get('email', '').strip()
+        # Xavfsizlik: user bor-yo'qligini ochmaymiz
+        try:
+            user = User.objects.get(email=email, is_active=True)
+            token = str(uuid.uuid4())
+            # 1 soat amal qiladi
+            cache.set(f'pwd_reset_{token}', user.pk, timeout=3600)
+            # TODO: send_mail(user.email, token) — email sozlangach yoqiladi
+        except User.DoesNotExist:
+            pass
+        return Response({'message': 'Agar email mavjud bo\'lsa, xat yuboriladi.'})
+
+
+class PasswordResetConfirmView(APIView):
+    """
+    POST /api/v1/auth/password-reset-confirm/
+    {token, new_password}
+    """
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        token = request.data.get('token', '')
+        new_password = request.data.get('new_password', '')
+
+        user_pk = cache.get(f'pwd_reset_{token}')
+        if not user_pk:
+            return Response(
+                {'error': 'Token yaroqsiz yoki muddati o\'tgan.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            user = User.objects.get(pk=user_pk)
+            user.set_password(new_password)
+            user.save()
+            cache.delete(f'pwd_reset_{token}')
+            return Response({'message': 'Parol muvaffaqiyatli o\'zgartirildi.'})
+        except User.DoesNotExist:
+            return Response({'error': 'Foydalanuvchi topilmadi.'}, status=status.HTTP_400_BAD_REQUEST)

@@ -1,0 +1,26 @@
+{
+  "Common": {
+    "search": "Поиск...",
+    "loading": "Загрузка...",
+    "error": "Произошла ошибка",
+    "logout": "Выйти",
+    "login": "Войти",
+    "register": "Регистрация",
+    "dashboard": "Панель управления"
+  },
+  "Navigation": {
+    "home": "Главная",
+    "publications": "Научная база",
+    "events": "Мероприятия",
+    "news": "Новости",
+    "institutions": "Учреждения"
+  },
+  "Publications": {
+    "title": "Научные публикации и статьи",
+    "filter_type": "Тип ресурса",
+    "filter_category": "Категория",
+    "no_results": "Публикации не найдены",
+    "views": "Просмотры",
+    "downloads": "Скачивания"
+  }
+}

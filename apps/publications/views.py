@@ -1,3 +1,5 @@
+import django
+from django.db.models import F
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, filters, status
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly, AllowAny
@@ -96,7 +98,7 @@ class PublicationDetailView(generics.RetrieveAPIView):
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
         # Views counter
-        Publication.objects.filter(pk=instance.pk).update(views_count=instance.views_count + 1)
+        Publication.objects.filter(pk=instance.pk).update(views_count=F('views_count') + 1)
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
 
@@ -122,8 +124,7 @@ class PublicationDownloadView(APIView):
             user=request.user if request.user.is_authenticated else None,
             ip_address=request.META.get('REMOTE_ADDR')
         )
-        Publication.objects.filter(pk=pk).update(downloads_count=publication.downloads_count + 1)
-
+        Publication.objects.filter(pk=pk).update(downloads_count=F('downloads_count') + 1)
         if publication.external_url:
             return Response({'url': publication.external_url})
 
