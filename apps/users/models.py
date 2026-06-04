@@ -29,9 +29,15 @@ class User(AbstractBaseUser, PermissionsMixin):
     """
 
     class Role(models.TextChoices):
-        ADMIN       = 'admin',      'Super Admin'
-        RESEARCHER  = 'researcher', 'Researcher / Lecturer'
-        USER        = 'user',       'Public User'
+        ADMIN               = 'admin',               'Super Admin'
+        RESEARCHER          = 'researcher',          'Researcher / Lecturer'
+        STUDENT             = 'student',             'Student'
+        FARMER              = 'farmer',              'Farmer'
+        MINISTRY            = 'ministry',            'Ministry Official'
+        PRIVATE_SECTOR      = 'private_sector',      'Private Sector Representative'
+        DEVELOPMENT_PARTNER = 'development_partner', 'Development Partner'
+        UNIVERSITY          = 'university',          'University Representative'
+        USER                = 'user',                'Public User'
 
     id           = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email        = models.EmailField(unique=True)
@@ -43,7 +49,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     avatar       = models.ImageField(upload_to='avatars/', null=True, blank=True)
 
     role         = models.CharField(
-        max_length=20,
+        max_length=30,  # Rollar nomi uzunroq bo'lgani uchun uzunlik 30 ga oshirildi
         choices=Role.choices,
         default=Role.USER
     )
@@ -78,3 +84,15 @@ class User(AbstractBaseUser, PermissionsMixin):
     @property
     def is_researcher(self):
         return self.role == self.Role.RESEARCHER
+
+
+# --- ENTERPRISE RBAC (Ruxsatnomalar) UCHUN CUSTOM PERMISSIONLAR ---
+class IsAdminUserRole(object):
+    """Faqat Admin rollar uchun ruxsat."""
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and request.user.role == User.Role.ADMIN
+
+class IsResearcherRole(object):
+    """Faqat Researcher rollar uchun ruxsat."""
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and request.user.role == User.Role.RESEARCHER

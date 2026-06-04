@@ -72,7 +72,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-# ─── Database ────────────────────────────────────────────────────────────────
+# ─── Database (Docker uchun to'g'ridan-to'g'ri ulash) ─────────────────────────
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
@@ -80,7 +80,7 @@ DATABASES = {
         'USER': 'rcga_user',
         'PASSWORD': 'mypassword',
         'HOST': 'localhost',
-        'PORT': '5433',  # <-- Shundoq qo'lda 5433 deb yozib qo'y, bro!
+        'PORT': '5433',  # Konteyner porti 5433
     }
 }
 
